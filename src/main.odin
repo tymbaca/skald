@@ -21,6 +21,7 @@ Options:
   --all                      also emit declarations from included headers
   --package=NAME             package name for the output (default: package of a
                              neighbouring .odin file, else the output directory name)
+  --strip-prefix=PREFIX      strip PREFIX from generated function names
   -v, --verbose              print what skald is doing
   -h, --help                 show this help
 
@@ -40,6 +41,7 @@ Options :: struct {
 	use_compile_commands:  bool,
 	compile_commands_path: string,
 	extra_args:            []string,
+	strip_prefix:          string,
 	verbose:               bool,
 }
 
@@ -83,6 +85,8 @@ parse_args :: proc(args: []string) -> (opts: Options, ok: bool) {
 			opts.compile_commands_path = a[len("--compile-commands="):]
 		case strings.has_prefix(a, "--package="):
 			opts.package_name = a[len("--package="):]
+		case strings.has_prefix(a, "--strip-prefix="):
+			opts.strip_prefix = a[len("--strip-prefix="):]
 		case strings.has_prefix(a, "-"):
 			log_err("unknown option %q (see --help)", a)
 			return {}, false
@@ -505,6 +509,7 @@ run :: proc() -> int {
 		package_name = opts.package_name,
 		all = opts.all,
 		verbose = opts.verbose,
+		strip_prefix = opts.strip_prefix,
 	})
 	if !src_ok {
 		return 1

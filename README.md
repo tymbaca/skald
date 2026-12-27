@@ -24,6 +24,7 @@ Options:
 - `--compile-commands=PATH` — same, with an explicit path
 - `--all` — also emit declarations from included headers
 - `--package=NAME` — package name for the output; by default taken from another `.odin` file in the output directory, or from the directory name if there is none
+- `--strip-prefix=PREFIX` — strip PREFIX from generated function names (e.g. `--strip-prefix=ig` turns `igBegin` into `Begin`)
 - `-v`, `--verbose` — print chosen flags, skipped declarations and dependency count
 - `-h`, `--help`
 

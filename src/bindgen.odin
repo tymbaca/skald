@@ -13,6 +13,7 @@ Gen_Options :: struct {
 	package_name: string,
 	all:          bool,
 	verbose:      bool,
+	strip_prefix: string,
 }
 
 Decl_Kind :: enum {
@@ -371,7 +372,14 @@ assign_names :: proc(s: ^State) {
 		if d.name == "" {
 			continue
 		}
-		base := odin_ident(d.name)
+		source_name := d.name
+		if s.opts.strip_prefix != "" && d.kind == .Function && strings.has_prefix(source_name, s.opts.strip_prefix) {
+			stripped := source_name[len(s.opts.strip_prefix):]
+			if stripped != "" {
+				source_name = stripped
+			}
+		}
+		base := odin_ident(source_name)
 		name := base
 		if s.used_names[name] {
 			n := 2
