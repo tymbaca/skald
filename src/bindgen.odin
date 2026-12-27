@@ -53,40 +53,41 @@ State :: struct {
 // instead of being emitted as generated aliases.
 std_typedef :: proc(name: string) -> (string, bool) {
 	switch name {
-	case "int8_t": return "skald_c.int8_t", true
-	case "uint8_t": return "skald_c.uint8_t", true
-	case "int16_t": return "skald_c.int16_t", true
-	case "uint16_t": return "skald_c.uint16_t", true
-	case "int32_t": return "skald_c.int32_t", true
-	case "uint32_t": return "skald_c.uint32_t", true
-	case "int64_t": return "skald_c.int64_t", true
-	case "uint64_t": return "skald_c.uint64_t", true
-	case "int_least8_t": return "skald_c.int_least8_t", true
-	case "uint_least8_t": return "skald_c.uint_least8_t", true
-	case "int_least16_t": return "skald_c.int_least16_t", true
-	case "uint_least16_t": return "skald_c.uint_least16_t", true
-	case "int_least32_t": return "skald_c.int_least32_t", true
-	case "uint_least32_t": return "skald_c.uint_least32_t", true
-	case "int_least64_t": return "skald_c.int_least64_t", true
-	case "uint_least64_t": return "skald_c.uint_least64_t", true
-	case "int_fast8_t": return "skald_c.int_fast8_t", true
-	case "uint_fast8_t": return "skald_c.uint_fast8_t", true
-	case "int_fast16_t": return "skald_c.int_fast16_t", true
-	case "uint_fast16_t": return "skald_c.uint_fast16_t", true
-	case "int_fast32_t": return "skald_c.int_fast32_t", true
-	case "uint_fast32_t": return "skald_c.uint_fast32_t", true
-	case "int_fast64_t": return "skald_c.int_fast64_t", true
-	case "uint_fast64_t": return "skald_c.uint_fast64_t", true
-	case "intptr_t": return "skald_c.intptr_t", true
-	case "uintptr_t": return "skald_c.uintptr_t", true
-	case "intmax_t": return "skald_c.intmax_t", true
-	case "uintmax_t": return "skald_c.uintmax_t", true
-	case "size_t": return "skald_c.size_t", true
-	case "ssize_t": return "skald_c.ssize_t", true
-	case "ptrdiff_t": return "skald_c.ptrdiff_t", true
-	case "wchar_t": return "skald_c.wchar_t", true
+	case "int8_t": return "c.int8_t", true
+	case "uint8_t": return "c.uint8_t", true
+	case "int16_t": return "c.int16_t", true
+	case "uint16_t": return "c.uint16_t", true
+	case "int32_t": return "c.int32_t", true
+	case "uint32_t": return "c.uint32_t", true
+	case "int64_t": return "c.int64_t", true
+	case "uint64_t": return "c.uint64_t", true
+	case "int_least8_t": return "c.int_least8_t", true
+	case "uint_least8_t": return "c.uint_least8_t", true
+	case "int_least16_t": return "c.int_least16_t", true
+	case "uint_least16_t": return "c.uint_least16_t", true
+	case "int_least32_t": return "c.int_least32_t", true
+	case "uint_least32_t": return "c.uint_least32_t", true
+	case "int_least64_t": return "c.int_least64_t", true
+	case "uint_least64_t": return "c.uint_least64_t", true
+	case "int_fast8_t": return "c.int_fast8_t", true
+	case "uint_fast8_t": return "c.uint_fast8_t", true
+	case "int_fast16_t": return "c.int_fast16_t", true
+	case "uint_fast16_t": return "c.uint_fast16_t", true
+	case "int_fast32_t": return "c.int_fast32_t", true
+	case "uint_fast32_t": return "c.uint_fast32_t", true
+	case "int_fast64_t": return "c.int_fast64_t", true
+	case "uint_fast64_t": return "c.uint_fast64_t", true
+	case "intptr_t": return "c.intptr_t", true
+	case "uintptr_t": return "c.uintptr_t", true
+	case "intmax_t": return "c.intmax_t", true
+	case "uintmax_t": return "c.uintmax_t", true
+	case "size_t": return "c.size_t", true
+	case "ssize_t": return "c.ssize_t", true
+	case "ptrdiff_t": return "c.ptrdiff_t", true
+	case "wchar_t": return "c.wchar_t", true
 	case "char16_t": return "u16", true
 	case "char32_t": return "u32", true
+	case "va_list": return "c.va_list", true
 	case:
 	}
 	return "", false
@@ -105,7 +106,7 @@ is_odin_keyword :: proc(name: string) -> bool {
 	return false
 }
 
-C_ALIAS :: "skald_c"
+C_ALIAS :: "c"
 
 // Maps a C identifier to a valid Odin identifier. Reserved words, the core:c
 // import alias and blanks get a trailing underscore; generated names are also
@@ -262,7 +263,11 @@ collect_visit :: proc "c" (c: libclang.Cursor, parent: libclang.Cursor, data: ra
 		}
 
 	case .EnumDecl:
-		add_decl(s, .Enum, c, name, cursor_usr(c), owned, libclang.isCursorDefinition(c) != 0)
+		enum_name := name
+		if strings.has_prefix(enum_name, "enum (") {
+			enum_name = ""
+		}
+		add_decl(s, .Enum, c, enum_name, cursor_usr(c), owned, libclang.isCursorDefinition(c) != 0)
 
 	case .FunctionDecl:
 		if !owned {
@@ -385,43 +390,43 @@ render_type :: proc(s: ^State, t: libclang.Type) -> string {
 	case .Void:
 		return "rawptr"
 	case .Bool:
-		return "skald_c.bool"
+		return "c.bool"
 	case .Char_S, .Char_U:
-		return "skald_c.char"
+		return "c.char"
 	case .SChar:
-		return "skald_c.schar"
+		return "c.schar"
 	case .UChar:
-		return "skald_c.uchar"
+		return "c.uchar"
 	case .Short:
-		return "skald_c.short"
+		return "c.short"
 	case .UShort:
-		return "skald_c.ushort"
+		return "c.ushort"
 	case .Int:
-		return "skald_c.int"
+		return "c.int"
 	case .UInt:
-		return "skald_c.uint"
+		return "c.uint"
 	case .Long:
-		return "skald_c.long"
+		return "c.long"
 	case .ULong:
-		return "skald_c.ulong"
+		return "c.ulong"
 	case .LongLong:
-		return "skald_c.longlong"
+		return "c.longlong"
 	case .ULongLong:
-		return "skald_c.ulonglong"
+		return "c.ulonglong"
 	case .Int128:
 		return "i128"
 	case .UInt128:
 		return "u128"
 	case .Float:
-		return "skald_c.float"
+		return "c.float"
 	case .Double:
-		return "skald_c.double"
+		return "c.double"
 	case .LongDouble:
 		return "f128"
 	case .Half, .Float16:
 		return "f16"
 	case .WChar:
-		return "skald_c.wchar_t"
+		return "c.wchar_t"
 	case .Char16:
 		return "u16"
 	case .Char32:
@@ -441,7 +446,7 @@ render_type :: proc(s: ^State, t: libclang.Type) -> string {
 		decl := libclang.getTypeDeclaration(t)
 		name := clang_str(libclang.getCursorSpelling(decl))
 		if name == "" {
-			return "skald_c.int"
+			return "c.int"
 		}
 		return decl_type_name(s, decl)
 
@@ -1096,8 +1101,8 @@ generate :: proc(tu: libclang.Translation_Unit, opts: Gen_Options) -> (string, b
 	strings.write_string(&out, "// Code generated by skald. DO NOT EDIT.\n")
 	strings.write_string(&out, fmt.aprintf("// Source: %s\n\n", opts.header))
 	strings.write_string(&out, fmt.aprintf("package %s\n\n", opts.package_name))
-	strings.write_string(&out, "import skald_c \"core:c\"\n\n")
-	strings.write_string(&out, "_ :: skald_c\n\n")
+	strings.write_string(&out, "import c \"core:c\"\n\n")
+	strings.write_string(&out, "_ :: c\n\n")
 	strings.write_string(&out, strings.to_string(s.type_buf))
 
 	if s.fn_count > 0 {

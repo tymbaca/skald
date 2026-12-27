@@ -217,6 +217,68 @@ Input :: struct {
 	display_flags:   string,
 }
 
+has_target_flag :: proc(args: []string) -> bool {
+	for a in args {
+		if a == "-target" || a == "--target" || a == "-arch" ||
+		   strings.has_prefix(a, "-target=") || strings.has_prefix(a, "--target=") {
+			return true
+		}
+	}
+	return false
+}
+
+has_sysroot_flag :: proc(args: []string) -> bool {
+	for a in args {
+		if a == "-isysroot" || a == "--sysroot" ||
+		   strings.has_prefix(a, "-isysroot=") || strings.has_prefix(a, "--sysroot=") {
+			return true
+		}
+	}
+	return false
+}
+
+target_is_darwin :: proc(args: []string) -> bool {
+	for i := 0; i < len(args); i += 1 {
+		a := args[i]
+		if a == "-arch" {
+			return true
+		}
+		triple := ""
+		if (a == "-target" || a == "--target") && i + 1 < len(args) {
+			triple = args[i + 1]
+		} else if strings.has_prefix(a, "--target=") {
+			triple = a[len("--target="):]
+		} else if strings.has_prefix(a, "-target=") {
+			triple = a[len("-target="):]
+		}
+		if triple != "" {
+			return strings.contains(triple, "apple") || strings.contains(triple, "darwin") || strings.contains(triple, "macos")
+		}
+	}
+	return false
+}
+
+darwin_sysroot_args :: proc(extra_args: []string) -> []string {
+	when ODIN_OS == .Darwin {
+		if has_sysroot_flag(extra_args) || !target_is_darwin(extra_args) {
+			return nil
+		}
+		state, out, _, err := os.process_exec({command = {"xcrun", "--show-sdk-path"}}, context.allocator)
+		if err != nil || state.exit_code != 0 {
+			return nil
+		}
+		dir := strings.trim_space(string(out))
+		if dir == "" {
+			return nil
+		}
+		res := make([]string, 2)
+		res[0] = "-isysroot"
+		res[1] = dir
+		return res
+	}
+	return nil
+}
+
 prepare_input :: proc(opts: Options) -> (inp: Input, ok: bool) {
 	if opts.use_compile_commands {
 		cc_path := opts.compile_commands_path
@@ -295,8 +357,15 @@ prepare_input :: proc(opts: Options) -> (inp: Input, ok: bool) {
 		// clang needs the target ABI to compute sizes/offsets the same way as the
 		// firmware build. GCC 15 defaults to gnu23, hence gnu2x for clang.
 		cargs := make([dynamic]string)
-		append(&cargs, "-x", "cpp-output", "-std=gnu2x", "-target", "riscv32-unknown-elf", "-mabi=ilp32")
+		append(&cargs, "-x", "cpp-output", "-std=gnu2x")
+		if !has_target_flag(opts.extra_args) {
+			append(&cargs, "-target", "riscv32-unknown-elf", "-mabi=ilp32")
+		}
 		for a in clang_resource_args() { append(&cargs, a) }
+		for a in darwin_sysroot_args(opts.extra_args) { append(&cargs, a) }
+		for f in opts.extra_args {
+			append(&cargs, f)
+		}
 		inp.clang_args = cargs[:]
 		return inp, true
 	}
@@ -311,8 +380,12 @@ prepare_input :: proc(opts: Options) -> (inp: Input, ok: bool) {
 		return {}, false
 	}
 	args := make([dynamic]string)
-	append(&args, "-x", "c", "-target", "riscv32-unknown-elf", "-mabi=ilp32")
+	append(&args, "-x", "c")
+	if !has_target_flag(opts.extra_args) {
+		append(&args, "-target", "riscv32-unknown-elf", "-mabi=ilp32")
+	}
 	for a in clang_resource_args() { append(&args, a) }
+	for a in darwin_sysroot_args(opts.extra_args) { append(&args, a) }
 	for f in opts.extra_args {
 		append(&args, f)
 	}
