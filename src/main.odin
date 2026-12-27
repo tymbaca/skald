@@ -217,6 +217,20 @@ Input :: struct {
 	display_flags:   string,
 }
 
+host_target_triple :: proc() -> string {
+	when ODIN_OS == .Darwin {
+		when ODIN_ARCH == .arm64 { return "arm64-apple-macos" }
+		when ODIN_ARCH == .amd64 { return "x86_64-apple-macos" }
+	} else when ODIN_OS == .Linux {
+		when ODIN_ARCH == .amd64 { return "x86_64-linux-gnu" }
+		when ODIN_ARCH == .arm64 { return "aarch64-linux-gnu" }
+	} else when ODIN_OS == .Windows {
+		when ODIN_ARCH == .amd64 { return "x86_64-pc-windows-msvc" }
+		when ODIN_ARCH == .arm64 { return "aarch64-pc-windows-msvc" }
+	}
+	return ""
+}
+
 has_target_flag :: proc(args: []string) -> bool {
 	for a in args {
 		if a == "-target" || a == "--target" || a == "-arch" ||
@@ -258,9 +272,13 @@ target_is_darwin :: proc(args: []string) -> bool {
 	return false
 }
 
-darwin_sysroot_args :: proc(extra_args: []string) -> []string {
+darwin_sysroot_args :: proc(extra_args: []string, default_triple: string) -> []string {
 	when ODIN_OS == .Darwin {
-		if has_sysroot_flag(extra_args) || !target_is_darwin(extra_args) {
+		is_darwin := target_is_darwin(extra_args)
+		if !has_target_flag(extra_args) && default_triple != "" {
+			is_darwin = strings.contains(default_triple, "apple") || strings.contains(default_triple, "darwin") || strings.contains(default_triple, "macos")
+		}
+		if has_sysroot_flag(extra_args) || !is_darwin {
 			return nil
 		}
 		state, out, _, err := os.process_exec({command = {"xcrun", "--show-sdk-path"}}, context.allocator)
@@ -354,15 +372,17 @@ prepare_input :: proc(opts: Options) -> (inp: Input, ok: bool) {
 		inp.source_file = tu_i
 		inp.tmp_dir = tmp_dir
 		inp.display_flags = fmt.aprintf("from %s (preprocessed with %s)", cc_path, cc.compiler)
-		// clang needs the target ABI to compute sizes/offsets the same way as the
-		// firmware build. GCC 15 defaults to gnu23, hence gnu2x for clang.
 		cargs := make([dynamic]string)
 		append(&cargs, "-x", "cpp-output", "-std=gnu2x")
+		default_target := ""
 		if !has_target_flag(opts.extra_args) {
-			append(&cargs, "-target", "riscv32-unknown-elf", "-mabi=ilp32")
+			default_target = host_target_triple()
+			if default_target != "" {
+				append(&cargs, "-target", default_target)
+			}
 		}
 		for a in clang_resource_args() { append(&cargs, a) }
-		for a in darwin_sysroot_args(opts.extra_args) { append(&cargs, a) }
+		for a in darwin_sysroot_args(opts.extra_args, default_target) { append(&cargs, a) }
 		for f in opts.extra_args {
 			append(&cargs, f)
 		}
@@ -381,18 +401,28 @@ prepare_input :: proc(opts: Options) -> (inp: Input, ok: bool) {
 	}
 	args := make([dynamic]string)
 	append(&args, "-x", "c")
+	default_target := ""
 	if !has_target_flag(opts.extra_args) {
-		append(&args, "-target", "riscv32-unknown-elf", "-mabi=ilp32")
+		default_target = host_target_triple()
+		if default_target != "" {
+			append(&args, "-target", default_target)
+		}
 	}
 	for a in clang_resource_args() { append(&args, a) }
-	for a in darwin_sysroot_args(opts.extra_args) { append(&args, a) }
+	for a in darwin_sysroot_args(opts.extra_args, default_target) { append(&args, a) }
 	for f in opts.extra_args {
 		append(&args, f)
 	}
 	inp.resolved_header = abs
 	inp.source_file = abs
 	inp.clang_args = args[:]
-	inp.display_flags = strings.join(opts.extra_args, " ") if len(opts.extra_args) > 0 else "default target riscv32-unknown-elf"
+	if len(opts.extra_args) > 0 {
+		inp.display_flags = strings.join(opts.extra_args, " ")
+	} else if default_target != "" {
+		inp.display_flags = fmt.aprintf("default target %s", default_target)
+	} else {
+		inp.display_flags = "default target (clang host)"
+	}
 	return inp, true
 }
 

@@ -28,8 +28,9 @@ Options:
 - `-h`, `--help`
 
 Without `--compile-commands`, no search is performed: only flags given after `--` are used.
-Direct mode lays types out for `riscv32-unknown-elf` (ILP32) by default; override the target
-with clang flags after `--` (for example `-- -target x86_64-linux-gnu`).
+Direct mode lays types out for the current machine's target triple by default; override the
+target with clang flags after `--` (for example `-- -target x86_64-linux-gnu` or
+`-- -target riscv32-unknown-elf -mabi=ilp32`).
 
 ### Plain C headers
 
